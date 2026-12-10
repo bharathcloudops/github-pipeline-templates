@@ -80,7 +80,9 @@ jobs:
       digest: ${{ steps.publish.outputs.digest }}
 
     env:
+      BUILD_CACHE_DIRECTORY: ${{ github.workspace }}/../.buildx-cache
       IMAGE_TAG: ${{ inputs.image_repository }}:sha-${{ github.sha }}
+      TRIVY_CACHE_DIRECTORY: ${{ github.workspace }}/../.trivy-cache
 
     steps:
       - name: 01 - Checkout repository
@@ -98,6 +100,8 @@ jobs:
         with:
           context: ${{ inputs.context }}
           file: ${{ inputs.dockerfile }}
+          cache-from: type=local,src=${{ env.BUILD_CACHE_DIRECTORY }}
+          cache-to: type=local,dest=${{ env.BUILD_CACHE_DIRECTORY }}-new,mode=max
           load: true
           platforms: linux/arm64
           push: false
@@ -107,11 +111,19 @@ jobs:
       - name: 05 - Scan image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
+          cache: "false"
+          cache-dir: ${{ env.TRIVY_CACHE_DIRECTORY }}
           image-ref: ${{ env.IMAGE_TAG }}
           format: table
           exit-code: "1"
           ignore-unfixed: true
           severity: CRITICAL,HIGH
+
+      - name: 05b - Rotate build cache
+        if: always()
+        run: |
+          rm -rf "$BUILD_CACHE_DIRECTORY"
+          if [ -d "${BUILD_CACHE_DIRECTORY}-new" ]; then mv "${BUILD_CACHE_DIRECTORY}-new" "$BUILD_CACHE_DIRECTORY"; fi
 
       - name: 06 - Log in to GHCR
         if: inputs.publish
