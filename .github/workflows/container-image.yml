@@ -80,7 +80,6 @@ jobs:
       digest: ${{ steps.publish.outputs.digest }}
 
     env:
-      BUILD_CACHE_DIRECTORY: ${{ github.workspace }}/../.buildx-cache
       IMAGE_TAG: ${{ inputs.image_repository }}:sha-${{ github.sha }}
       TRIVY_CACHE_DIRECTORY: ${{ github.workspace }}/../.trivy-cache
 
@@ -94,14 +93,14 @@ jobs:
 
       - name: 03 - Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+        with:
+          driver: docker
 
       - name: 04 - Build image for scanning
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: ${{ inputs.context }}
           file: ${{ inputs.dockerfile }}
-          cache-from: type=local,src=${{ env.BUILD_CACHE_DIRECTORY }}
-          cache-to: type=local,dest=${{ env.BUILD_CACHE_DIRECTORY }}-new,mode=max
           load: true
           platforms: linux/arm64
           push: false
@@ -116,14 +115,13 @@ jobs:
           image-ref: ${{ env.IMAGE_TAG }}
           format: table
           exit-code: "1"
+          scanners: vuln
           ignore-unfixed: true
           severity: CRITICAL,HIGH
 
-      - name: 05b - Rotate build cache
+      - name: 05b - Trim old build cache
         if: always()
-        run: |
-          rm -rf "$BUILD_CACHE_DIRECTORY"
-          if [ -d "${BUILD_CACHE_DIRECTORY}-new" ]; then mv "${BUILD_CACHE_DIRECTORY}-new" "$BUILD_CACHE_DIRECTORY"; fi
+        run: docker builder prune --force --filter until=168h >/dev/null || true
 
       - name: 06 - Log in to GHCR
         if: inputs.publish
