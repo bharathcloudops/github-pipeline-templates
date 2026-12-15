@@ -48,6 +48,11 @@ on:
         description: JSON array containing target names, instance OCIDs, and script arguments
         required: true
         type: string
+      print_output:
+        description: Print sanitised command output in the job log and step summary
+        required: false
+        type: boolean
+        default: true
       timeout_seconds:
         description: Maximum execution time allowed on each instance
         required: false
@@ -125,6 +130,7 @@ jobs:
       OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
       OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
       RUN_COMMAND_DISPLAY_NAME: ${{ inputs.display_name }}
+      RUN_COMMAND_PRINT_OUTPUT: ${{ inputs.print_output }}
       RUN_COMMAND_REQUIRED_OUTPUT_MARKER: ${{ inputs.required_output_marker }}
       RUN_COMMAND_RESULTS_DIRECTORY: ${{ github.workspace }}/run-command-results
       RUN_COMMAND_SCRIPT_PATH: ${{ inputs.script_path }}
@@ -167,7 +173,11 @@ jobs:
       - name: 07 - Dispatch and wait for commands
         run: bash .pipeline-templates/scripts/oci/execute-run-command.sh
 
-      - name: 08 - Upload Run Command results
+      - name: 08 - Show Run Command results
+        if: always()
+        run: bash .pipeline-templates/scripts/oci/print-run-command-results.sh
+
+      - name: 09 - Upload Run Command results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
