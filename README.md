@@ -294,12 +294,12 @@ Changes are refused unless `confirm` matches exactly, and `kube-system` can neve
 ```yaml
 jobs:
   k3s:
-    uses: bharathcloudops/github-pipeline-templates/.github/workflows/k3s-operations.yml@v0.9.15
+    uses: bharathcloudops/github-pipeline-templates/.github/workflows/k3s-operations.yml@v0.9.16
     with:
       action: pods
       namespace: all
       automation_ref: v0.3.22
-      template_ref: v0.9.15
+      template_ref: v0.9.16
       compartment_ocid: ocid1.compartment.oc1..example
       region: ap-hyderabad-1
       target_instance_id: ocid1.instance.oc1.ap-hyderabad-1.example
