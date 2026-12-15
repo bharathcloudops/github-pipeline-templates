@@ -22,6 +22,8 @@ AVAILABLE TEMPLATES
 | `.github/workflows/terraform-oci-bootstrap.yml` | OCI bootstrap plan and optional exact saved-plan apply using either initial local state or an existing OCI Object Storage backend |
 | `.github/workflows/terraform-oci.yml` | Remote-state OCI plan and optional exact saved-plan apply for established Terraform layers |
 | `.github/workflows/oci-run-command.yml` | Execute versioned host automation on up to five OCI instances with up to three ordered OCI Vault secret arguments |
+| `.github/workflows/k3s-operations.yml` | Inspect and operate a K3s cluster: nodes, pods, deployments, events, capacity, logs, Helm, and confirmed restart, scale, rollback or pod deletion |
+| `.github/workflows/database-operations.yml` | Inspect in-cluster MariaDB and PostgreSQL and the OCI MySQL system, create databases, and start WordPress backups |
 
 <!--
 ==============================================================================
@@ -33,6 +35,9 @@ SUPPORT SCRIPTS
 
 | Script | Purpose |
 |---|---|
+| `scripts/ops/prepare-operation.sh` | Validate a K3s or database operation, require the exact confirmation for changes, and build the output page matrix |
+| `scripts/ops/discover-mysql.sh` | Find the OCI MySQL private endpoint and print its state, version, storage and shape |
+| `scripts/oci/print-run-command-results.sh` | Print redacted Run Command output in the job log and step summary |
 | `scripts/terraform/validate-oci-bootstrap-inputs.sh` | Validate operation and required OCI secret values |
 | `scripts/terraform/validate-oci-terraform-inputs.sh` | Validate remote-state deployment operation and OCI secret values |
 | `scripts/terraform/configure-oci-auth.sh` | Materialise a permission-restricted OCI runner profile from GitHub secrets |
@@ -260,3 +265,42 @@ RELEASE POLICY
 - Version tags cannot be updated or deleted.
 - Changes to `main` require pull requests and successful GitHub Actions validation checks.
 - Action dependencies are pinned to full commit SHAs and maintained by Dependabot.
+
+<!--
+==============================================================================
+K3S AND DATABASE OPERATIONS
+==============================================================================
+-->
+
+## K3s and Database Operations
+
+`k3s-operations.yml` and `database-operations.yml` are organisation-wide building blocks. Any repository in the organisation can call them with `secrets: inherit`, because the OCI credentials are organisation secrets. Both run the matching `shared-host-automation` bootstrap through `oci-run-command.yml` and print the output in the job log.
+
+| Input | Applies to | Purpose |
+|---|---|---|
+| `action` | both | Operation to run; unsupported actions are rejected before any host call |
+| `namespace`, `name`, `extra` | K3s | Scope, resource, and the kind, replica count or Helm revision for `describe`, `scale` and `rollback` |
+| `engine`, `database`, `release` | database | `mariadb`, `postgres` or `oci-mysql`, plus the database and the PostgreSQL release |
+| `confirm` | both | Required for changes: `action:namespace/name` for K3s, `create-database:scope/database` or `backup-now:namespace` for databases |
+| `max_pages` | both | Pages of 860 characters fetched in parallel for read actions, default 3 |
+| `automation_ref`, `template_ref` | both | Immutable release tags |
+| `compartment_ocid`, `region`, `target_instance_id` | both | OCI location of the K3s server |
+
+Changes are refused unless `confirm` matches exactly, and `kube-system` can never be changed. The OCI MySQL password is read from OCI Vault and sent on standard input to a short-lived client pod. The `status` action for `oci-mysql` reads the control plane only and needs no host call.
+
+```yaml
+jobs:
+  k3s:
+    uses: bharathcloudops/github-pipeline-templates/.github/workflows/k3s-operations.yml@v0.9.14
+    with:
+      action: pods
+      namespace: all
+      automation_ref: v0.3.22
+      template_ref: v0.9.14
+      compartment_ocid: ocid1.compartment.oc1..example
+      region: ap-hyderabad-1
+      target_instance_id: ocid1.instance.oc1.ap-hyderabad-1.example
+    secrets: inherit
+    permissions:
+      contents: read
+```
