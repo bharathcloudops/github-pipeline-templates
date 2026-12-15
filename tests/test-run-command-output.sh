@@ -57,6 +57,8 @@ for text in "$actual" "$(cat "$summary_file")"; do
 done
 
 assert_contains '::group::Target k3s (SUCCEEDED, exit code 0)' "$actual"
+assert_contains '::notice title=k3s SUCCEEDED::host=k3s%0A' "$actual"
+assert_contains '::error title=web-01 FAILED::' "$actual"
 assert_contains '::group::Target web-01 (FAILED, exit code 1)' "$actual"
 assert_contains 'The target returned no output.' "$actual"
 
