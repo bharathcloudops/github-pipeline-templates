@@ -1,0 +1,196 @@
+#==============================================================================
+# SHARED DATABASE OPERATIONS WORKFLOW
+#==============================================================================
+
+name: 18 - Shared database operations
+
+#==============================================================================
+# WORKFLOW INPUTS AND SECRETS
+#==============================================================================
+
+on:
+  workflow_call:
+    inputs:
+      engine:
+        description: mariadb for WordPress namespaces, postgres for web-service databases, or oci-mysql for the managed MySQL system
+        required: true
+        type: string
+      action:
+        description: status, health, list-databases, list-users, sizes, connections, table-sizes, create-database or backup-now
+        required: true
+        type: string
+      namespace:
+        description: Namespace of the in-cluster database, unused for oci-mysql
+        required: false
+        type: string
+        default: ""
+      database:
+        description: Database name for table-sizes and create-database
+        required: false
+        type: string
+        default: ""
+      release:
+        description: Release name for postgres, which owns the pod named release-postgres-0
+        required: false
+        type: string
+        default: ""
+      confirm:
+        description: Required for changes, create-database:scope/database or backup-now:namespace
+        required: false
+        type: string
+        default: ""
+      max_pages:
+        required: false
+        type: number
+        default: 3
+      mysql_display_name:
+        required: false
+        type: string
+        default: bharathcloudops-prd-hyd-mysql
+      mysql_vault_secret_name:
+        required: false
+        type: string
+        default: bharathcloudops-prd-hyd-mysql-admin-password
+      automation_repository:
+        required: false
+        type: string
+        default: bharathcloudops/shared-host-automation
+      automation_ref:
+        description: Immutable shared-host-automation release containing database-ops
+        required: true
+        type: string
+      template_ref:
+        required: true
+        type: string
+      compartment_ocid:
+        required: true
+        type: string
+      region:
+        required: true
+        type: string
+      target_name:
+        required: false
+        type: string
+        default: k3s
+      target_instance_id:
+        required: true
+        type: string
+      timeout_seconds:
+        required: false
+        type: number
+        default: 600
+      runner_labels_json:
+        required: false
+        type: string
+        default: '["self-hosted","bharathcloudops","oci-platform","deploy"]'
+      deployment_environment:
+        required: false
+        type: string
+        default: production
+    secrets:
+      OCI_TENANCY_OCID:
+        required: true
+      OCI_USER_OCID:
+        required: true
+      OCI_FINGERPRINT:
+        required: true
+      OCI_PRIVATE_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+#==============================================================================
+# OPERATION PLAN AND MYSQL DISCOVERY
+#==============================================================================
+
+jobs:
+  plan:
+    name: 01 - Validate database operation
+    runs-on: ${{ fromJSON(inputs.runner_labels_json) }}
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.prepare.outputs.matrix }}
+      skip_host: ${{ steps.prepare.outputs.skip_host }}
+
+    env:
+      OCI_CLI_VERSION: 3.91.0
+      OCI_COMPARTMENT_OCID: ${{ inputs.compartment_ocid }}
+      OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+      OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+      OCI_REGION: ${{ inputs.region }}
+      OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+      OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+      SUPPRESS_LABEL_WARNING: "True"
+
+    steps:
+      - name: 01 - Checkout pipeline template scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: bharathcloudops/github-pipeline-templates
+          ref: ${{ inputs.template_ref }}
+          path: .pipeline-templates
+
+      - name: 02 - Install pinned OCI CLI
+        if: inputs.engine == 'oci-mysql'
+        run: bash .pipeline-templates/scripts/oci/install-cli.sh
+
+      - name: 03 - Configure OCI authentication
+        if: inputs.engine == 'oci-mysql'
+        run: bash .pipeline-templates/scripts/oci/configure-auth.sh
+
+      - name: 04 - Discover OCI MySQL
+        id: discover
+        if: inputs.engine == 'oci-mysql'
+        env:
+          MYSQL_DISPLAY_NAME: ${{ inputs.mysql_display_name }}
+          MYSQL_REQUIRE_HOST: ${{ inputs.action == 'status' && '' || 'true' }}
+        run: bash .pipeline-templates/scripts/ops/discover-mysql.sh
+
+      - name: 05 - Prepare operation pages
+        id: prepare
+        env:
+          OPS_ACTION: ${{ inputs.action }}
+          OPS_AUTOMATION_REF: ${{ inputs.automation_ref }}
+          OPS_AUTOMATION_REPOSITORY: ${{ inputs.automation_repository }}
+          OPS_CONFIRM: ${{ inputs.confirm }}
+          OPS_DATABASE: ${{ inputs.database }}
+          OPS_DATABASE_HOST: ${{ steps.discover.outputs.database_host }}
+          OPS_ENGINE: ${{ inputs.engine }}
+          OPS_KIND: database
+          OPS_MAX_PAGES: ${{ inputs.max_pages }}
+          OPS_NAMESPACE: ${{ inputs.namespace }}
+          OPS_RELEASE: ${{ inputs.release }}
+          OPS_TARGET_INSTANCE_ID: ${{ inputs.target_instance_id }}
+          OPS_TARGET_NAME: ${{ inputs.target_name }}
+        run: bash .pipeline-templates/scripts/ops/prepare-operation.sh
+
+#==============================================================================
+# HOST EXECUTION
+#==============================================================================
+
+  run:
+    name: 02 - Database ${{ inputs.engine }} ${{ inputs.action }} page ${{ matrix.page }}
+    needs: plan
+    if: needs.plan.outputs.skip_host != 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    uses: bharathcloudops/github-pipeline-templates/.github/workflows/oci-run-command.yml@v0.9.13
+    with:
+      automation_repository: ${{ inputs.automation_repository }}
+      automation_ref: ${{ inputs.automation_ref }}
+      template_ref: v0.9.13
+      compartment_ocid: ${{ inputs.compartment_ocid }}
+      display_name: database-${{ inputs.engine }}-${{ inputs.action }}-page-${{ matrix.page }}
+      region: ${{ inputs.region }}
+      required_output_marker: "database_ops="
+      script_path: scripts/linux/database-ops/bootstrap-database-ops.sh
+      targets_json: ${{ matrix.targets_json }}
+      timeout_seconds: ${{ inputs.timeout_seconds }}
+      deployment_environment: ${{ inputs.deployment_environment }}
+      runner_labels_json: ${{ inputs.runner_labels_json }}
+      vault_secret_name: ${{ inputs.engine == 'oci-mysql' && inputs.mysql_vault_secret_name || '' }}
+    secrets: inherit
+    permissions:
+      contents: read

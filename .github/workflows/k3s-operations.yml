@@ -1,0 +1,156 @@
+#==============================================================================
+# SHARED K3S OPERATIONS WORKFLOW
+#==============================================================================
+
+name: 17 - Shared K3s operations
+
+#==============================================================================
+# WORKFLOW INPUTS AND SECRETS
+#==============================================================================
+
+on:
+  workflow_call:
+    inputs:
+      action:
+        description: K3s operation such as overview, pods, deployments, logs, helm-list, restart, scale, rollback or delete-pod
+        required: true
+        type: string
+      namespace:
+        description: Namespace, or all for cluster-wide read actions
+        required: false
+        type: string
+        default: ""
+      name:
+        description: Workload, pod, release or resource name
+        required: false
+        type: string
+        default: ""
+      extra:
+        description: Resource kind for describe, replica count for scale, or Helm revision for rollback
+        required: false
+        type: string
+        default: ""
+      confirm:
+        description: Required for changes, exactly action:namespace/name
+        required: false
+        type: string
+        default: ""
+      max_pages:
+        description: Number of 860-character output pages to fetch for read actions
+        required: false
+        type: number
+        default: 3
+      automation_repository:
+        required: false
+        type: string
+        default: bharathcloudops/shared-host-automation
+      automation_ref:
+        description: Immutable shared-host-automation release containing k3s-ops
+        required: true
+        type: string
+      template_ref:
+        description: Immutable release of this template repository
+        required: true
+        type: string
+      compartment_ocid:
+        required: true
+        type: string
+      region:
+        required: true
+        type: string
+      target_name:
+        required: false
+        type: string
+        default: k3s
+      target_instance_id:
+        description: OCI instance OCID of the K3s server
+        required: true
+        type: string
+      timeout_seconds:
+        required: false
+        type: number
+        default: 600
+      runner_labels_json:
+        required: false
+        type: string
+        default: '["self-hosted","bharathcloudops","oci-platform","deploy"]'
+      deployment_environment:
+        required: false
+        type: string
+        default: production
+    secrets:
+      OCI_TENANCY_OCID:
+        required: true
+      OCI_USER_OCID:
+        required: true
+      OCI_FINGERPRINT:
+        required: true
+      OCI_PRIVATE_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+#==============================================================================
+# OPERATION PLAN
+#==============================================================================
+
+jobs:
+  plan:
+    name: 01 - Validate K3s operation
+    runs-on: ${{ fromJSON(inputs.runner_labels_json) }}
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.prepare.outputs.matrix }}
+
+    steps:
+      - name: 01 - Checkout pipeline template scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: bharathcloudops/github-pipeline-templates
+          ref: ${{ inputs.template_ref }}
+          path: .pipeline-templates
+
+      - name: 02 - Prepare operation pages
+        id: prepare
+        env:
+          OPS_ACTION: ${{ inputs.action }}
+          OPS_AUTOMATION_REF: ${{ inputs.automation_ref }}
+          OPS_AUTOMATION_REPOSITORY: ${{ inputs.automation_repository }}
+          OPS_CONFIRM: ${{ inputs.confirm }}
+          OPS_EXTRA: ${{ inputs.extra }}
+          OPS_KIND: k3s
+          OPS_MAX_PAGES: ${{ inputs.max_pages }}
+          OPS_NAME: ${{ inputs.name }}
+          OPS_NAMESPACE: ${{ inputs.namespace }}
+          OPS_TARGET_INSTANCE_ID: ${{ inputs.target_instance_id }}
+          OPS_TARGET_NAME: ${{ inputs.target_name }}
+        run: bash .pipeline-templates/scripts/ops/prepare-operation.sh
+
+#==============================================================================
+# HOST EXECUTION
+#==============================================================================
+
+  run:
+    name: 02 - K3s ${{ inputs.action }} page ${{ matrix.page }}
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    uses: bharathcloudops/github-pipeline-templates/.github/workflows/oci-run-command.yml@v0.9.13
+    with:
+      automation_repository: ${{ inputs.automation_repository }}
+      automation_ref: ${{ inputs.automation_ref }}
+      template_ref: v0.9.13
+      compartment_ocid: ${{ inputs.compartment_ocid }}
+      display_name: k3s-${{ inputs.action }}-page-${{ matrix.page }}
+      region: ${{ inputs.region }}
+      required_output_marker: "k3s_ops="
+      script_path: scripts/linux/k3s-ops/bootstrap-k3s-ops.sh
+      targets_json: ${{ matrix.targets_json }}
+      timeout_seconds: ${{ inputs.timeout_seconds }}
+      deployment_environment: ${{ inputs.deployment_environment }}
+      runner_labels_json: ${{ inputs.runner_labels_json }}
+    secrets: inherit
+    permissions:
+      contents: read

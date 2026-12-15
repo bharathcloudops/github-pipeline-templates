@@ -66,6 +66,9 @@ jobs:
       - name: 04 - Test OCI CLI cache reuse
         run: bash tests/test-oci-cli-cache.sh
 
+      - name: 05 - Test K3s and database operation preparation
+        run: bash tests/test-operation-preparation.sh
+
   validate-oci-bootstrap-template:
     name: 04 - Validate OCI bootstrap workflow
     uses: ./.github/workflows/terraform-oci-bootstrap.yml
