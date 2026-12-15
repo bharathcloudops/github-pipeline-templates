@@ -60,6 +60,9 @@ jobs:
       - name: 02 - Test ordered secret arguments
         run: bash tests/test-run-command-secret-order.sh
 
+      - name: 03 - Test Run Command output display
+        run: bash tests/test-run-command-output.sh
+
       - name: 04 - Test OCI CLI cache reuse
         run: bash tests/test-oci-cli-cache.sh
 
