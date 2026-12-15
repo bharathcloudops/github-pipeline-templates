@@ -232,7 +232,7 @@ jobs:
 
 `automation_ref` and `template_ref` must be semantic version tags. Each target argument is limited to 255 characters, and the complete rendered inline command must not exceed OCI's 4,096-byte limit.
 
-Command output is printed in the job log and step summary after every run, including failed runs, and the JSON result is still uploaded as an artifact. Private keys, secret-like `name=value` pairs, bearer tokens, and long mixed-case tokens are redacted, and workflow commands in host output are neutralised. OCI Run Command returns at most 1,024 characters of output, so host scripts should print compact summaries. Set `print_output: false` to keep output in the artifact only.
+Command output is printed in the job log, step summary and a run annotation after every run, including failed runs, and the JSON result is still uploaded as an artifact. Private keys, secret-like `name=value` pairs, bearer tokens, and long mixed-case tokens are redacted, and workflow commands in host output are neutralised. OCI Run Command returns at most 1,024 characters of output, so host scripts should print compact summaries. Set `print_output: false` to keep output in the artifact only.
 
 For each configured Vault name, the workflow requires exactly one matching active secret. It reads the current bundle, base64-decodes the content, rejects empty, multiline, or values longer than 255 characters, and masks the result. The primary, additional, and tertiary values are appended in that order; none is placed in `targets_json` or uploaded as an artifact.
 
@@ -294,12 +294,12 @@ Changes are refused unless `confirm` matches exactly, and `kube-system` can neve
 ```yaml
 jobs:
   k3s:
-    uses: bharathcloudops/github-pipeline-templates/.github/workflows/k3s-operations.yml@v0.9.14
+    uses: bharathcloudops/github-pipeline-templates/.github/workflows/k3s-operations.yml@v0.9.15
     with:
       action: pods
       namespace: all
       automation_ref: v0.3.22
-      template_ref: v0.9.14
+      template_ref: v0.9.15
       compartment_ocid: ocid1.compartment.oc1..example
       region: ap-hyderabad-1
       target_instance_id: ocid1.instance.oc1.ap-hyderabad-1.example

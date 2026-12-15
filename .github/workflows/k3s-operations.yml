@@ -137,11 +137,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    uses: bharathcloudops/github-pipeline-templates/.github/workflows/oci-run-command.yml@v0.9.13
+    uses: bharathcloudops/github-pipeline-templates/.github/workflows/oci-run-command.yml@v0.9.15
     with:
       automation_repository: ${{ inputs.automation_repository }}
       automation_ref: ${{ inputs.automation_ref }}
-      template_ref: v0.9.13
+      template_ref: v0.9.15
       compartment_ocid: ${{ inputs.compartment_ocid }}
       display_name: k3s-${{ inputs.action }}-page-${{ matrix.page }}
       region: ${{ inputs.region }}

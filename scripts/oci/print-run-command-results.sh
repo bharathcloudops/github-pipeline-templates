@@ -49,6 +49,12 @@ while IFS= read -r -d '' result_file; do
   fi
   printf '::endgroup::\n'
 
+  annotation_level=notice
+  [[ "$lifecycle_state" == "SUCCEEDED" ]] || annotation_level=error
+  annotation_text=$(redact_output <<< "$command_output" | sed -e 's/^  //' | head -c 3000 \
+    | sed -e 's/%/%25/g' -e 's/\r/%0D/g' | awk 'BEGIN { ORS = "%0A" } { print }')
+  printf '::%s title=%s %s::%s\n' "$annotation_level" "$target_name" "$lifecycle_state" "$annotation_text"
+
   if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     {
       printf '### %s (%s)\n\n```text\n' "$target_name" "$lifecycle_state"
