@@ -12,7 +12,7 @@ on:
   workflow_call:
     inputs:
       engine:
-        description: mariadb for WordPress namespaces, postgres for web-service databases, or oci-mysql for the managed MySQL system
+        description: mariadb for WordPress namespaces or postgres for web-service databases
         required: true
         type: string
       action:
@@ -20,7 +20,7 @@ on:
         required: true
         type: string
       namespace:
-        description: Namespace of the in-cluster database, unused for oci-mysql
+        description: Namespace of the in-cluster database
         required: false
         type: string
         default: ""
@@ -43,14 +43,6 @@ on:
         required: false
         type: number
         default: 3
-      mysql_display_name:
-        required: false
-        type: string
-        default: bharathcloudops-prd-hyd-mysql
-      mysql_vault_secret_name:
-        required: false
-        type: string
-        default: bharathcloudops-prd-hyd-mysql-admin-password
       automation_repository:
         required: false
         type: string
@@ -101,7 +93,7 @@ permissions:
   contents: read
 
 #==============================================================================
-# OPERATION PLAN AND MYSQL DISCOVERY
+# OPERATION PLAN
 #==============================================================================
 
 jobs:
@@ -111,17 +103,6 @@ jobs:
     timeout-minutes: 10
     outputs:
       matrix: ${{ steps.prepare.outputs.matrix }}
-      skip_host: ${{ steps.prepare.outputs.skip_host }}
-
-    env:
-      OCI_CLI_VERSION: 3.91.0
-      OCI_COMPARTMENT_OCID: ${{ inputs.compartment_ocid }}
-      OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
-      OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
-      OCI_REGION: ${{ inputs.region }}
-      OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
-      OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
-      SUPPRESS_LABEL_WARNING: "True"
 
     steps:
       - name: 01 - Checkout pipeline template scripts
@@ -131,23 +112,7 @@ jobs:
           ref: ${{ inputs.template_ref }}
           path: .pipeline-templates
 
-      - name: 02 - Install pinned OCI CLI
-        if: inputs.engine == 'oci-mysql'
-        run: bash .pipeline-templates/scripts/oci/install-cli.sh
-
-      - name: 03 - Configure OCI authentication
-        if: inputs.engine == 'oci-mysql'
-        run: bash .pipeline-templates/scripts/oci/configure-auth.sh
-
-      - name: 04 - Discover OCI MySQL
-        id: discover
-        if: inputs.engine == 'oci-mysql'
-        env:
-          MYSQL_DISPLAY_NAME: ${{ inputs.mysql_display_name }}
-          MYSQL_REQUIRE_HOST: ${{ inputs.action == 'status' && '' || 'true' }}
-        run: bash .pipeline-templates/scripts/ops/discover-mysql.sh
-
-      - name: 05 - Prepare operation pages
+      - name: 02 - Prepare operation pages
         id: prepare
         env:
           OPS_ACTION: ${{ inputs.action }}
@@ -155,7 +120,6 @@ jobs:
           OPS_AUTOMATION_REPOSITORY: ${{ inputs.automation_repository }}
           OPS_CONFIRM: ${{ inputs.confirm }}
           OPS_DATABASE: ${{ inputs.database }}
-          OPS_DATABASE_HOST: ${{ steps.discover.outputs.database_host }}
           OPS_ENGINE: ${{ inputs.engine }}
           OPS_KIND: database
           OPS_MAX_PAGES: ${{ inputs.max_pages }}
@@ -172,7 +136,6 @@ jobs:
   run:
     name: 02 - Database ${{ inputs.engine }} ${{ inputs.action }} page ${{ matrix.page }}
     needs: plan
-    if: needs.plan.outputs.skip_host != 'true'
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -190,7 +153,6 @@ jobs:
       timeout_seconds: ${{ inputs.timeout_seconds }}
       deployment_environment: ${{ inputs.deployment_environment }}
       runner_labels_json: ${{ inputs.runner_labels_json }}
-      vault_secret_name: ${{ inputs.engine == 'oci-mysql' && inputs.mysql_vault_secret_name || '' }}
     secrets: inherit
     permissions:
       contents: read

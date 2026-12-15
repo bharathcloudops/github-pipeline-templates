@@ -57,12 +57,12 @@ grep -q '^is_change=true$' "$temporary_root/output"
 # DATABASE OPERATIONS
 #==============================================================================
 
-prepare OPS_KIND=database OPS_ENGINE=oci-mysql OPS_ACTION=status
-grep -q '^skip_host=true$' "$temporary_root/output"
-prepare OPS_KIND=database OPS_ENGINE=oci-mysql OPS_ACTION=sizes OPS_DATABASE_HOST=10.10.20.5
-grep '^matrix=' "$temporary_root/output" | sed 's/^matrix=//' \
-  | jq -e '.include[0].targets_json | fromjson | .[0].arguments | .[2] == "oci-mysql" and .[4] == "10.10.20.5"' >/dev/null
-prepare OPS_KIND=database OPS_ENGINE=oci-mysql OPS_ACTION=create-database OPS_DATABASE=shop OPS_CONFIRM=create-database:oci-mysql/shop OPS_DATABASE_HOST=10.10.20.5
+prepare OPS_KIND=database OPS_ENGINE=mariadb OPS_ACTION=create-database OPS_NAMESPACE=ignitox OPS_DATABASE=shop OPS_CONFIRM=create-database:ignitox/shop
+grep -q '^is_change=true$' "$temporary_root/output"
+if prepare OPS_KIND=database OPS_ENGINE=oci-mysql OPS_ACTION=status 2>/dev/null; then
+  printf 'The retired oci-mysql engine must be rejected.\n' >&2
+  exit 1
+fi
 if prepare OPS_KIND=database OPS_ENGINE=mariadb OPS_ACTION=create-database OPS_NAMESPACE=ignitox OPS_DATABASE=shop OPS_CONFIRM=nope 2>/dev/null; then
   printf 'A database change without confirmation must fail.\n' >&2
   exit 1

@@ -22,7 +22,6 @@ confirm="${OPS_CONFIRM:-}"
 engine="${OPS_ENGINE:-}"
 database="${OPS_DATABASE:-}"
 release="${OPS_RELEASE:-}"
-database_host="${OPS_DATABASE_HOST:-}"
 
 fail() {
   printf '%s\n' "$1" >&2
@@ -41,7 +40,7 @@ fail() {
 [[ "$OPS_TARGET_NAME" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$ ]] || fail "Target name is invalid."
 [[ "$OPS_TARGET_INSTANCE_ID" =~ ^ocid1\.instance\.oc1\.[a-z0-9.-]+$ ]] || fail "Target instance OCID is invalid."
 
-for value in "$namespace" "$name" "$extra" "$confirm" "$engine" "$database" "$release" "$database_host"; do
+for value in "$namespace" "$name" "$extra" "$confirm" "$engine" "$database" "$release"; do
   (( ${#value} <= 255 )) || fail "Inputs are limited to 255 characters."
   [[ "$value" =~ ^[A-Za-z0-9._:/@-]*$ ]] || fail "Inputs may only contain letters, digits and . _ : / @ -"
 done
@@ -52,7 +51,6 @@ done
 
 is_change=false
 expected_confirmation=""
-confirmation_scope=""
 if [[ "$OPS_KIND" == "k3s" ]]; then
   [[ "$OPS_ACTION" =~ ^(overview|nodes|namespaces|capacity|top|pods|deployments|services|ingress|events|pvc|secret-names|describe|logs|helm-list|helm-status|restart|scale|rollback|delete-pod|decommission)$ ]] || fail "Unsupported K3s action."
   if [[ "$OPS_ACTION" =~ ^(restart|scale|rollback|delete-pod|decommission)$ ]]; then
@@ -60,13 +58,11 @@ if [[ "$OPS_KIND" == "k3s" ]]; then
     expected_confirmation="$OPS_ACTION:$namespace/$name"
   fi
 else
-  [[ "$engine" =~ ^(mariadb|postgres|oci-mysql)$ ]] || fail "Unsupported database engine."
+  [[ "$engine" =~ ^(mariadb|postgres)$ ]] || fail "Unsupported database engine."
   [[ "$OPS_ACTION" =~ ^(status|health|connectivity|list-databases|list-users|sizes|connections|table-sizes|create-database|backup-now)$ ]] || fail "Unsupported database action."
   if [[ "$OPS_ACTION" == "create-database" ]]; then
     is_change=true
-    confirmation_scope="$namespace"
-    [[ "$engine" != "oci-mysql" ]] || confirmation_scope="oci-mysql"
-    expected_confirmation="$OPS_ACTION:$confirmation_scope/$database"
+    expected_confirmation="$OPS_ACTION:$namespace/$database"
   elif [[ "$OPS_ACTION" == "backup-now" ]]; then
     is_change=true
     expected_confirmation="$OPS_ACTION:$namespace"
@@ -84,11 +80,6 @@ fi
 pages="$OPS_MAX_PAGES"
 [[ "$is_change" == "false" ]] || pages=1
 
-skip_host=false
-if [[ "$OPS_KIND" == "database" && "$engine" == "oci-mysql" && "$OPS_ACTION" == "status" ]]; then
-  skip_host=true
-fi
-
 matrix=$(jq -cn \
   --argjson pages "$pages" \
   --arg kind "$OPS_KIND" \
@@ -102,7 +93,6 @@ matrix=$(jq -cn \
   --arg engine "$engine" \
   --arg database "$database" \
   --arg release "$release" \
-  --arg host "$database_host" \
   --arg target_name "$OPS_TARGET_NAME" \
   --arg instance_id "$OPS_TARGET_INSTANCE_ID" '
   def target($arguments): [{name: $target_name, instance_id: $instance_id, arguments: $arguments}] | tojson;
@@ -110,11 +100,10 @@ matrix=$(jq -cn \
     {page: $page,
      targets_json: (if $kind == "k3s"
        then target([$repository, $ref, $action, $namespace, $name, $extra, ($page | tostring), $confirm])
-       else target([$repository, $ref, $engine, $action, (if $engine == "oci-mysql" then $host else $namespace end), $database, $release, ($page | tostring), $confirm]) end)}]}')
+       else target([$repository, $ref, $engine, $action, $namespace, $database, $release, ($page | tostring), $confirm]) end)}]}')
 
 {
   printf 'is_change=%s\n' "$is_change"
-  printf 'skip_host=%s\n' "$skip_host"
   printf 'matrix=%s\n' "$matrix"
 } >> "$GITHUB_OUTPUT"
 printf 'Prepared %s operation %s with %s page(s).\n' "$OPS_KIND" "$OPS_ACTION" "$pages"
