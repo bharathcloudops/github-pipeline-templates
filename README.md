@@ -198,6 +198,7 @@ The Run Command workflow checks out an immutable host-automation release, valida
 | `required_output_marker` | No | Empty | Text that every successful target must emit |
 | `script_path` | Yes | None | Repository-relative Bash script path |
 | `targets_json` | Yes | None | JSON array of one to five target names, instance OCIDs, and argument arrays |
+| `print_output` | No | `true` | Print redacted command output in the job log and step summary |
 | `timeout_seconds` | No | `300` | Per-instance OCI command timeout, from 1 to 86,400 seconds |
 | `vault_secret_name` | No | Empty | Primary active OCI Vault secret appended after the configured target arguments |
 | `additional_vault_secret_name` | No | Empty | Second active OCI Vault secret appended after the primary secret |
@@ -225,6 +226,8 @@ jobs:
 ```
 
 `automation_ref` and `template_ref` must be semantic version tags. Each target argument is limited to 255 characters, and the complete rendered inline command must not exceed OCI's 4,096-byte limit.
+
+Command output is printed in the job log and step summary after every run, including failed runs, and the JSON result is still uploaded as an artifact. Private keys, secret-like `name=value` pairs, bearer tokens, and long mixed-case tokens are redacted, and workflow commands in host output are neutralised. OCI Run Command returns at most 1,024 characters of output, so host scripts should print compact summaries. Set `print_output: false` to keep output in the artifact only.
 
 For each configured Vault name, the workflow requires exactly one matching active secret. It reads the current bundle, base64-decodes the content, rejects empty, multiline, or values longer than 255 characters, and masks the result. The primary, additional, and tertiary values are appended in that order; none is placed in `targets_json` or uploaded as an artifact.
 
