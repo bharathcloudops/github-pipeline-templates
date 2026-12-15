@@ -61,7 +61,7 @@ if [[ "$OPS_KIND" == "k3s" ]]; then
   fi
 else
   [[ "$engine" =~ ^(mariadb|postgres|oci-mysql)$ ]] || fail "Unsupported database engine."
-  [[ "$OPS_ACTION" =~ ^(status|health|list-databases|list-users|sizes|connections|table-sizes|create-database|backup-now)$ ]] || fail "Unsupported database action."
+  [[ "$OPS_ACTION" =~ ^(status|health|connectivity|list-databases|list-users|sizes|connections|table-sizes|create-database|backup-now)$ ]] || fail "Unsupported database action."
   if [[ "$OPS_ACTION" == "create-database" ]]; then
     is_change=true
     confirmation_scope="$namespace"

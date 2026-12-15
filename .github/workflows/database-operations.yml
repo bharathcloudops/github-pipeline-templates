@@ -16,7 +16,7 @@ on:
         required: true
         type: string
       action:
-        description: status, health, list-databases, list-users, sizes, connections, table-sizes, create-database or backup-now
+        description: status, health, connectivity, list-databases, list-users, sizes, connections, table-sizes, create-database or backup-now
         required: true
         type: string
       namespace:
