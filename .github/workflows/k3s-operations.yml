@@ -12,7 +12,7 @@ on:
   workflow_call:
     inputs:
       action:
-        description: K3s operation such as overview, pods, deployments, logs, helm-list, restart, scale, rollback or delete-pod
+        description: K3s operation such as overview, pods, deployments, logs, helm-list, restart, scale, rollback, delete-pod or decommission
         required: true
         type: string
       namespace:
