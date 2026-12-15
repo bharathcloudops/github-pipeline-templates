@@ -16,6 +16,19 @@ set -euo pipefail
 : "${RUN_COMMAND_TIMEOUT_SECONDS:?RUN_COMMAND_TIMEOUT_SECONDS is required}"
 
 mkdir -p "$RUN_COMMAND_RESULTS_DIRECTORY"
+
+#==============================================================================
+# FAILURE ANNOTATIONS
+#==============================================================================
+
+annotate_failure() {
+  local title="$1"
+  local message
+  message=$(head -c 600 | tr -d '\r' | tr '\n' ' ' | sed -e 's/%/%25/g' \
+    | perl -pe 's/(password|passwd|secret|token|key)([A-Za-z0-9_.-]*\s*[:=]\s*)\S+/$1$2[REDACTED]/gi')
+  printf '::error title=%s::%s\n' "$title" "$message" >&2
+}
+
 overall_exit_code=0
 target_names=()
 target_instances=()
@@ -46,13 +59,16 @@ while IFS= read -r target; do
 
   content=$(jq -n --arg text "$command_text" '{source: {sourceType: "TEXT", text: $text}, output: {outputType: "TEXT"}}')
   target_payload=$(jq -n --arg instance_id "$instance_id" '{instanceId: $instance_id}')
-  response=$(oci instance-agent command create \
+  if ! response=$(oci instance-agent command create \
     --compartment-id "$OCI_COMPARTMENT_OCID" \
     --content "$content" \
     --display-name "${RUN_COMMAND_DISPLAY_NAME}-${target_name}" \
     --region "$OCI_REGION" \
     --target "$target_payload" \
-    --timeout-in-seconds "$RUN_COMMAND_TIMEOUT_SECONDS")
+    --timeout-in-seconds "$RUN_COMMAND_TIMEOUT_SECONDS" 2> >(annotate_failure "Dispatch to $target_name failed")); then
+    overall_exit_code=1
+    continue
+  fi
 
   command_id=$(jq -r '.data.id' <<< "$response")
   if [[ -z "$command_id" || "$command_id" == "null" ]]; then
@@ -86,10 +102,13 @@ while (( ${#pending[@]} > 0 && $(date +%s) < deadline )); do
   for index in ${pending[@]+"${pending[@]}"}; do
     target_name="${target_names[index]}"
     result_file="$RUN_COMMAND_RESULTS_DIRECTORY/${target_name}.json"
-    execution=$(oci instance-agent command-execution get \
+    if ! execution=$(oci instance-agent command-execution get \
       --command-id "${target_commands[index]}" \
       --instance-id "${target_instances[index]}" \
-      --region "$OCI_REGION")
+      --region "$OCI_REGION" 2> >(annotate_failure "Polling $target_name failed")); then
+      overall_exit_code=1
+      continue
+    fi
     lifecycle_state=$(jq -r '.data."lifecycle-state"' <<< "$execution")
     printf 'Target %s is %s.\n' "$target_name" "$lifecycle_state"
 
@@ -106,6 +125,7 @@ while (( ${#pending[@]} > 0 && $(date +%s) < deadline )); do
             continue
           fi
           printf 'Required output marker is missing for %s.\n' "$target_name" >&2
+          printf '::error title=%s::Required output marker is missing from the command output.\n' "$target_name"
           printf 'Run Command did not succeed for %s.\n' "$target_name" >&2
           overall_exit_code=1
         fi
