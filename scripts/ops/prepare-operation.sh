@@ -55,7 +55,7 @@ expected_confirmation=""
 confirmation_scope=""
 if [[ "$OPS_KIND" == "k3s" ]]; then
   [[ "$OPS_ACTION" =~ ^(overview|nodes|namespaces|capacity|top|pods|deployments|services|ingress|events|pvc|secret-names|describe|logs|helm-list|helm-status|restart|scale|rollback|delete-pod|decommission)$ ]] || fail "Unsupported K3s action."
-  if [[ "$OPS_ACTION" =~ ^(restart|scale|rollback|delete-pod)$ ]]; then
+  if [[ "$OPS_ACTION" =~ ^(restart|scale|rollback|delete-pod|decommission)$ ]]; then
     is_change=true
     expected_confirmation="$OPS_ACTION:$namespace/$name"
   fi

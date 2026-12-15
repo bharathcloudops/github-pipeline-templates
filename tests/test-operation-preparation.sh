@@ -46,6 +46,13 @@ prepare OPS_KIND=k3s OPS_ACTION=restart OPS_NAMESPACE=vrelton OPS_NAME=vrelton O
 grep -q '^is_change=true$' "$temporary_root/output"
 [[ $(grep '^matrix=' "$temporary_root/output" | sed 's/^matrix=//' | jq '.include | length') == 1 ]]
 
+if prepare OPS_KIND=k3s OPS_ACTION=decommission OPS_NAMESPACE=ignitox OPS_NAME=ignitox 2>/dev/null; then
+  printf 'A decommission without confirmation must fail.\n' >&2
+  exit 1
+fi
+prepare OPS_KIND=k3s OPS_ACTION=decommission OPS_NAMESPACE=ignitox OPS_NAME=ignitox OPS_CONFIRM=decommission:ignitox/ignitox
+grep -q '^is_change=true$' "$temporary_root/output"
+
 #==============================================================================
 # DATABASE OPERATIONS
 #==============================================================================
