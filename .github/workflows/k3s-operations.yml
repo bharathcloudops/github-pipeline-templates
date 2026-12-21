@@ -137,7 +137,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    uses: bharathcloudops/github-pipeline-templates/.github/workflows/oci-run-command.yml@v0.9.16
+    uses: bharathcloudops/github-pipeline-templates/.github/workflows/oci-run-command.yml@v0.9.20
     with:
       automation_repository: ${{ inputs.automation_repository }}
       automation_ref: ${{ inputs.automation_ref }}
